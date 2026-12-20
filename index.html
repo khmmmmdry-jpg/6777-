@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>باقة ليلي</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #060308;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    let w = 0, h = 0, dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+
+    function rng(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+
+    const dots = [];
+    const sparkles = [];
+    const bgStars = Array.from({ length: 140 }, (_, i) => {
+      const r = rng(500 + i);
+      return { x: r(), y: r(), s: 0.7 + r() * 1.5, ph: r() * 6.28, sp: 1 + r() * 2.5 };
+    });
+
+    function addStemAndLeaves(ox, oy, sc, r) {
+      // سيقان دقيقة منحنية تتجمع للأسفل
+      const stems = [
+        { tx: -70, ty: -45, bx: -12, by: 235 },
+        { tx: 72,  ty: -40, bx: 14,  by: 235 },
+        { tx: 0,   ty: -95, bx: 0,   by: 245 }
+      ];
+      for (const st of stems) {
+        for (let i = 0; i < 240; i++) {
+          const t = r();
+          const x = (st.tx * (1 - t) + st.bx * t + Math.sin(t * 4) * 8) * sc + ox;
+          const y = (st.ty * (1 - t) + st.by * t) * sc + oy;
+          dots.push({
+            x, y, ox: x, oy: y,
+            sz: (1.2 + r() * 1.3) * sc,
+            col: r() < 0.2 ? "#a8f0c2" : (r() < 0.6 ? "#459663" : "#285d3d"),
+            ph: r() * 6.28, sp: 1.8 + r() * 2.5, dia: r() < 0.35, group: "stem"
+          });
+        }
+      }
+
+      // أوراق طويلة رفيعة
+      const leaves = [
+        { x: -18, y: 120, ang: -2.45, len: 125, wid: 20 },
+        { x: 20,  y: 135, ang: -0.68, len: 130, wid: 20 },
+        { x: -10, y: 175, ang: -2.75, len: 95,  wid: 16 }
+      ];
+      for (const lf of leaves) {
+        for (let i = 0; i < 220; i++) {
+          const u = r();
+          const v = (r() - 0.5) * 2;
+          const prof = Math.sin(u * Math.PI);
+          const lx = u * lf.len;
+          const ly = v * lf.wid * prof;
+          const rx = (lf.x + lx * Math.cos(lf.ang) - ly * Math.sin(lf.ang)) * sc + ox;
+          const ry = (lf.y + lx * Math.sin(lf.ang) + ly * Math.cos(lf.ang)) * sc + oy;
+          dots.push({
+            x: rx, y: ry, ox: rx, oy: ry,
+            sz: (1.2 + r() * 1.4) * sc,
+            col: Math.abs(v) < 0.12 ? "#dfffe9" : (r() < 0.5 ? "#57ad75" : "#2f6e49"),
+            ph: r() * 6.28, sp: 2 + r() * 2.5, dia: r() < 0.4, group: "stem"
+          });
+        }
+      }
+    }
+
+    // بتلة ليلي مدببة ومنحنية (مو مثلث)
+    function addLilyFlower(cx, cy, sc, tilt, seed) {
+      const r = rng(seed);
+      const petalAngles = [-2.35, -1.57, -0.79, 0.25, 1.57, 2.88];
+
+      petalAngles.forEach((baseAng, idx) => {
+        const ang = baseAng + tilt * 0.25;
+        const len = (idx === 1 || idx === 4 ? 92 : 82) * sc;
+        const wid = 24 * sc;
+        const count = 320;
+
+        for (let i = 0; i < count; i++) {
+          const u = Math.pow(r(), 0.9);
+          // شكل بتلة الليلي: ضيقة في القاعدة، عريضة قرب الثلثين، مدببة في النهاية
+          const env = Math.pow(Math.sin(u * Math.PI), 0.85) * (1 - 0.22 * u);
+          const v = (r() - 0.5) * 2;
+          const localX = u * len;
+          const localY = v * wid * env + Math.sin(u * Math.PI) * 7 * sc * (idx % 2 === 0 ? 1 : -1);
+
+          const x = cx + localX * Math.cos(ang) - localY * Math.sin(ang);
+          const y = cy + localX * Math.sin(ang) + localY * Math.cos(ang);
+
+          const rib = Math.abs(v) < 0.12 || Math.abs(Math.abs(v) - 0.55) < 0.06;
+          let col = "#f285b5";
+          if (u < 0.25) col = r() < 0.5 ? "#b52b67" : "#da5690";
+          else if (u > 0.78) col = r() < 0.7 ? "#fff5fa" : "#ffcce2";
+          else if (rib) col = "#ffe4f0";
+
+          const spark = r() < 0.06;
+          dots.push({
+            x, y, ox: x, oy: y,
+            sz: (spark ? 2.6 : 1.2 + r() * 1.3) * sc,
+            col: spark ? "#ffffff" : col,
+            ph: r() * 6.28, sp: 2.2 + r() * 4, dia: spark || r() < 0.45, group: "flower"
+          });
+        }
+      });
+
+      // أسدية رفيعة في القلب
+      for (let s = 0; s < 5; s++) {
+        const a = tilt + (s / 5) * Math.PI * 2;
+        for (let k = 0; k < 14; k++) {
+          const d = (k / 14) * 26 * sc;
+          const x = cx + Math.cos(a) * d;
+          const y = cy + Math.sin(a) * d;
+          dots.push({
+            x, y, ox: x, oy: y,
+            sz: (k > 10 ? 2.6 : 1.2) * sc,
+            col: k > 10 ? "#ffd68a" : "#f9bdd7",
+            ph: r() * 6.28, sp: 3.5, dia: k > 10, group: "flower"
+          });
+        }
+      }
+
+      sparkles.push({
+        x: cx + (r() - 0.5) * 60 * sc,
+        y: cy + (r() - 0.5) * 60 * sc,
+        rad: (7 + r() * 7) * sc,
+        ph: r() * 6.28,
+        sp: 1.8 + r() * 1.5
+      });
+    }
+
+    function buildBouquet() {
+      dots.length = 0;
+      sparkles.length = 0;
+      const r = rng(2026);
+      const sc = Math.min(w / 420, h / 780, 1.15);
+      const cx = w * 0.5;
+      const cy = h * 0.44;
+
+      addStemAndLeaves(cx, cy, sc, r);
+
+      // 5 أزهار متباعدة بوضوح على شكل باقة
+      addLilyFlower(cx,           cy - 125 * sc, 0.92 * sc, -1.55, 101);
+      addLilyFlower(cx - 102 * sc, cy - 55 * sc,  0.86 * sc, -2.35, 202);
+      addLilyFlower(cx + 102 * sc, cy - 52 * sc,  0.86 * sc, -0.75, 303);
+      addLilyFlower(cx - 64 * sc,  cy + 32 * sc,  0.76 * sc, -2.85, 404);
+      addLilyFlower(cx + 66 * sc,  cy + 36 * sc,  0.76 * sc, -0.25, 505);
+    }
+
+    buildBouquet();
+    window.addEventListener("resize", () => { resize(); buildBouquet(); });
+
+    let mx = 0, my = 0, tx = 0, ty = 0, pulse = 0;
+    window.addEventListener("pointermove", (e) => {
+      tx = (e.clientX / w - 0.5) * 18;
+      ty = (e.clientY / h - 0.5) * 14;
+    });
+    window.addEventListener("pointerdown", () => { pulse = 1; });
+
+    let t = 0;
+    function draw() {
+      t += 0.016;
+      mx += (tx - mx) * 0.07;
+      my += (ty - my) * 0.07;
+      pulse *= 0.94;
+
+      ctx.fillStyle = "#060308";
+      ctx.fillRect(0, 0, w, h);
+
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.38, 10, w * 0.5, h * 0.38, Math.max(w, h) * 0.5);
+      g.addColorStop(0, "rgba(255, 105, 175, 0.22)");
+      g.addColorStop(0.6, "rgba(110, 32, 95, 0.1)");
+      g.addColorStop(1, "rgba(6, 3, 8, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      for (const s of bgStars) {
+        const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
+        ctx.globalAlpha = a;
+        ctx.fillStyle = "#ffd6ea";
+        ctx.fillRect(s.x * w, s.y * h, s.s, s.s);
+      }
+
+      for (const d of dots) {
+        const sh = 0.55 + 0.45 * Math.sin(t * d.sp + d.ph);
+        const factor = d.group === "flower" ? (1 + pulse * 0.06) : 1;
+        const x = w * 0.5 + (d.ox - w * 0.5) * factor + mx * (d.group === "flower" ? 0.65 : 0.35);
+        const y = h * 0.44 + (d.oy - h * 0.44) * factor + my * (d.group === "flower" ? 0.65 : 0.35);
+
+        ctx.globalAlpha = sh;
+        ctx.fillStyle = d.col;
+        if (d.dia) {
+          const s = d.sz * 0.85;
+          ctx.beginPath();
+          ctx.moveTo(x, y - s);
+          ctx.lineTo(x + s * 0.7, y);
+          ctx.lineTo(x, y + s);
+          ctx.lineTo(x - s * 0.7, y);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(x - d.sz * 0.5, y - d.sz * 0.5, d.sz, d.sz);
+        }
+      }
+
+      ctx.strokeStyle = "#fff4fa";
+      ctx.lineWidth = 1.1;
+      for (const sp of sparkles) {
+        const a = Math.max(0, Math.sin(t * sp.sp + sp.ph)) * 0.8;
+        if (a > 0.08) {
+          ctx.globalAlpha = a;
+          const x = sp.x + mx * 0.65, y = sp.y + my * 0.65, r = sp.rad;
+          ctx.beginPath();
+          ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+          ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+          ctx.stroke();
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>
